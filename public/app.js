@@ -1,10 +1,12 @@
-console.log("CodePilot AI is ready!");
-
-const chatForm = document.getElementById("chatForm");
-
-if (chatForm) {
-  chatForm.addEventListener("submit", (event) => {
-    event.preventDefault();
-    console.log("Chat submitted");
-  });
-}
+const $=s=>document.querySelector(s);let activeFile="",history=[];const chat=$("#chat");
+function msg(role,text){const d=document.createElement("div");d.className="message "+role;const b=document.createElement("b"),p=document.createElement("p");b.textContent=role==="user"?"You":"CodePilot";p.textContent=text;d.append(b,p);chat.append(d);chat.scrollTop=chat.scrollHeight;return d}
+async function api(url,opt={}){const r=await fetch(url,{headers:{"Content-Type":"application/json"},...opt});const d=await r.json();if(!r.ok)throw Error(d.error||"Request failed");return d}
+async function health(){try{const h=await api("/api/health");$("#connection").textContent=h.configured?"Connected · "+h.model:"AI provider not configured";$(".status").classList.toggle("ok",h.configured);$("#healthDetail").textContent=h.configured?"Connected":"Not configured";$("#modelDetail").textContent=h.model;$("#terminalOutput").textContent=h.terminalEnabled?"Restricted terminal enabled.":"Terminal disabled by server configuration."}catch{$("#connection").textContent="Server unavailable"}}
+async function files(){try{const list=await api("/api/files"),box=$("#fileList");box.replaceChildren();if(!list.length){box.textContent="Workspace empty. Create a file.";return}list.filter(x=>x.type==="file").forEach(f=>{const e=document.createElement("div");e.className="file"+(activeFile===f.path?" selected":"");e.textContent="▤ "+f.path;e.onclick=()=>openFile(f.path);box.append(e)})}catch(e){$("#fileList").textContent=e.message}}
+async function openFile(p){try{const d=await api("/api/file?path="+encodeURIComponent(p));activeFile=p;$("#editorTitle").textContent=p;$("#editor").value=d.content;$("#editorStatus").textContent="Opened · "+p;files()}catch(e){alert(e.message)}}
+$("#saveFile").onclick=async()=>{if(!activeFile)return alert("Select a file first");try{await api("/api/file",{method:"PUT",body:JSON.stringify({path:activeFile,content:$("#editor").value})});$("#editorStatus").textContent="Saved"}catch(e){alert(e.message)}};
+$("#newFile").onclick=async()=>{const p=prompt("New file path, e.g. index.html");if(!p)return;try{await api("/api/file",{method:"PUT",body:JSON.stringify({path:p,content:""})});files();openFile(p)}catch(e){alert(e.message)}};
+async function send(t){if(!t.trim())return;msg("user",t);history.push({role:"user",content:t});const wait=msg("assistant","Thinking…");try{const d=await api("/api/chat",{method:"POST",body:JSON.stringify({messages:history})});wait.querySelector("p").textContent=d.content;history.push({role:"assistant",content:d.content})}catch(e){wait.querySelector("p").textContent=e.message}}
+$("#chatForm").onsubmit=e=>{e.preventDefault();const t=$("#prompt").value;$("#prompt").value="";send(t)};document.querySelectorAll("[data-prompt]").forEach(b=>b.onclick=()=>{$("#prompt").value=b.dataset.prompt;$("#prompt").focus()});
+$("#refreshBtn").onclick=()=>{health();files()};$("#settingsNav").onclick=()=>$("#settingsDialog").showModal();$("#agentsNav").onclick=()=>$("#prompt").focus();$("#projectsNav").onclick=()=>$("#fileList").scrollIntoView({behavior:"smooth"});$("#themeBtn").onclick=()=>document.body.classList.toggle("light");$("#menuBtn").onclick=()=>$(".sidebar").classList.toggle("open");
+$("#terminalForm").onsubmit=async e=>{e.preventDefault();try{const d=await api("/api/terminal",{method:"POST",body:JSON.stringify({command:$("#terminalInput").value})});$("#terminalOutput").textContent=d.output}catch(err){$("#terminalOutput").textContent=err.message}};health();files();
